@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The World Revolving (ish)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b8f24a'/%3E%3Cpath d='M12 9l12 7-12 7z' fill='%230b0b0e'/%3E%3C/svg%3E">
+<meta name="description" content="A 2:30 tune in D minor, made for Isaac. Play it or download the MIDI.">
+<style>
+  :root {
+    --bg: #0b0b0e;
+    --panel: #16161c;
+    --line: #26262f;
+    --text: #ececf1;
+    --muted: #9a9aa8;
+    --accent: #b8f24a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: radial-gradient(120% 80% at 50% 0%, #17171f 0%, var(--bg) 60%) no-repeat, var(--bg);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 20px calc(32px + env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 520px; }
+  h1 {
+    font-size: clamp(26px, 7vw, 38px);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    margin: 0 0 10px;
+  }
+  .meta {
+    color: var(--muted);
+    font-size: 15px;
+    margin: 0 0 28px;
+    font-variant-numeric: tabular-nums;
+  }
+  .play {
+    width: 100%;
+    min-height: 76px;
+    border: 1px solid var(--accent);
+    border-radius: 16px;
+    background: var(--accent);
+    color: #101408;
+    font: inherit;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    transition: transform .08s ease, background .15s ease;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .play:hover { background: #c8ff63; }
+  .play:active { transform: scale(0.99); }
+  .play:disabled { opacity: .7; cursor: default; }
+  .play .icon { font-size: 20px; }
+  .bar {
+    height: 4px;
+    margin: 22px 0 8px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .bar > i {
+    display: block;
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width .2s linear;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    color: var(--muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .status { margin: 0; }
+  .status.busy { color: var(--accent); }
+  .dl {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 26px;
+    padding: 14px 20px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .dl:hover { border-color: #3a3a47; }
+  .tracks {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 26px 0 0;
+    padding: 0;
+  }
+  .tracks[hidden], .dl[hidden] { display: none; }
+  .tracks li {
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-transform: lowercase;
+  }
+  .hint { color: var(--muted); font-size: 13px; margin: 18px 0 0; }
+  #player {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    width: 360px;
+    height: 72px;
+    opacity: 0;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>The World Revolving (ish)</h1>
+  <p class="meta">2:30 · 160 BPM · D minor · made for Isaac</p>
+
+  <button class="play" id="play" type="button" aria-live="off">
+    <span class="icon" aria-hidden="true">▶</span><span id="playlabel">Play</span>
+  </button>
+
+  <div class="bar" role="progressbar" aria-label="Playback position" aria-valuemin="0" aria-valuemax="150" aria-valuenow="0" id="bar">
+    <i id="fill"></i>
+  </div>
+  <div class="row">
+    <p class="status" id="status" role="status">Tap Play to load the player.</p>
+    <span id="time">0:00 / 2:30</span>
+  </div>
+
+  <ul class="tracks" id="tracks" hidden aria-label="Tracks">
+    <li>lead</li><li>comp</li><li>bass</li><li>bell</li><li>drums</li>
+  </ul>
+
+  <a class="dl" id="download" href="midi/the-world-revolving-ish.mid" download="the-world-revolving-ish.mid">
+    <span aria-hidden="true">↓</span> Download .mid
+  </a>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var MIDI_URL = "midi/the-world-revolving-ish.mid";
+  var FALLBACK_DURATION = 150;
+  var CDN = "https://cdn.jsdelivr.net/combine/npm/tone@14.7.58,npm/@magenta/music@1.23.1/es6/core.js,npm/html-midi-player@1.5.0";
+
+  var btn = document.getElementById("play");
+  var label = document.getElementById("playlabel");
+  var icon = btn.querySelector(".icon");
+  var statusEl = document.getElementById("status");
+  var fill = document.getElementById("fill");
+  var bar = document.getElementById("bar");
+  var timeEl = document.getElementById("time");
+  var tracks = document.getElementById("tracks");
+
+  var el = null;
+  var busy = false;
+  var offset = 0;
+  var timer = 0;
+  var waitingSound = false;
+  var failed = false;
+
+  function fmt(s) {
+    s = Math.max(0, Math.floor(s));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function setStatus(text, isBusy) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("busy", !!isBusy);
+  }
+
+  function painted(playing) {
+    icon.textContent = playing ? "||" : "▶";
+    label.textContent = playing ? "Pause" : "Play";
+    btn.setAttribute("aria-pressed", playing ? "true" : "false");
+  }
+
+  function paintPosition() {
+    var dur = (el && el.duration) || FALLBACK_DURATION;
+    var t = el ? Math.min(el.currentTime, dur) : 0;
+    fill.style.width = (t / dur * 100).toFixed(2) + "%";
+    timeEl.textContent = fmt(t) + " / " + fmt(dur);
+    bar.setAttribute("aria-valuenow", String(Math.round(t)));
+    if (waitingSound && t > 0.02) {
+      waitingSound = false;
+      setStatus("playing", false);
+    }
+  }
+
+  function startClock() {
+    stopClock();
+    timer = window.setInterval(paintPosition, 200);
+  }
+
+  function stopClock() {
+    if (timer) { window.clearInterval(timer); timer = 0; }
+  }
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error("script failed")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function waitForMidi(player) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timerId = window.setTimeout(function () {
+        if (done) return;
+        done = true;
+        reject(new Error("the MIDI did not load"));
+      }, 20000);
+      function ok() {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timerId);
+        resolve();
+      }
+      if (player.noteSequence) return ok();
+      player.addEventListener("load", ok, { once: true });
+    });
+  }
+
+  function setup() {
+    if (el) return Promise.resolve(el);
+    setStatus("loading player…", true);
+    return loadScript(CDN).then(function () {
+      el = document.createElement("midi-player");
+      el.id = "player";
+      el.setAttribute("src", MIDI_URL);
+      el.setAttribute("sound-font", "");
+      document.body.appendChild(el);
+      el.addEventListener("stop", function (ev) {
+        stopClock();
+        painted(false);
+        if (ev.detail && ev.detail.finished) {
+          offset = 0;
+          if (el) el.currentTime = 0;
+          paintPosition();
+          setStatus("done. Play it again?", false);
+        }
+      });
+      return waitForMidi(el).then(function () {
+        if (el.duration) timeEl.textContent = "0:00 / " + fmt(el.duration);
+        return el;
+      });
+    });
+  }
+
+  function play() {
+    setStatus("loading sound…", true);
+    waitingSound = true;
+    tracks.hidden = false;
+    if (offset > 0) el.currentTime = offset;
+    el.start();
+    painted(true);
+    startClock();
+  }
+
+  function onClick() {
+    if (busy) return;
+    busy = true;
+    btn.disabled = true;
+
+    if (el && el.playing) {
+      offset = el.currentTime;
+      el.stop();
+      stopClock();
+      painted(false);
+      paintPosition();
+      setStatus("paused. Tap Play to continue.", false);
+      busy = false;
+      btn.disabled = false;
+      return;
+    }
+
+    var run = failed ? (failed = false, el = null, setup()) : setup();
+    run.then(function () {
+      play();
+    }).catch(function () {
+      failed = true;
+      setStatus("player did not load. Tap Play to try again.", false);
+      painted(false);
+    }).then(function () {
+      busy = false;
+      btn.disabled = false;
+    });
+  }
+
+  btn.addEventListener("click", onClick);
+
+  document.getElementById("download").addEventListener("click", function () {
+    setStatus("download started", false);
+  });
+
+  window.addEventListener("pagehide", function () {
+    stopClock();
+    if (el && el.playing) el.stop();
+  });
+})();
+</script>
+</body>
+</html>
